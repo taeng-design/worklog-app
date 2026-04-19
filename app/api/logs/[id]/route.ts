@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, LogRow } from "@/lib/db";
+import { sql, initDb, LogRow } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -7,10 +7,9 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const db = getDb();
-  const row = db
-    .prepare("SELECT * FROM logs WHERE id = ?")
-    .get(params.id) as LogRow | undefined;
+  await initDb();
+  const rows = await sql`SELECT * FROM logs WHERE id = ${params.id}` as LogRow[];
+  const row = rows[0];
   if (!row) return NextResponse.json({ error: "not found" }, { status: 404 });
   return NextResponse.json(row);
 }
@@ -19,11 +18,10 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const db = getDb();
+  await initDb();
   const body = await req.json().catch(() => ({}));
-  const existing = db
-    .prepare("SELECT * FROM logs WHERE id = ?")
-    .get(params.id) as LogRow | undefined;
+  const existing_rows = await sql`SELECT * FROM logs WHERE id = ${params.id}` as LogRow[];
+  const existing = existing_rows[0];
   if (!existing)
     return NextResponse.json({ error: "not found" }, { status: 404 });
 
@@ -36,21 +34,20 @@ export async function PUT(
   const mood = Number.isFinite(body.mood) ? body.mood : existing.mood;
   const focus_area = body.focus_area ?? existing.focus_area;
 
-  db.prepare(
-    "UPDATE logs SET date=?, title=?, content=?, tags=?, mood=?, focus_area=? WHERE id=?"
-  ).run(date, title, content, tags, mood, focus_area, params.id);
+  await sql`
+    UPDATE logs SET date=${date}, title=${title}, content=${content}, tags=${tags}, mood=${mood}, focus_area=${focus_area}
+    WHERE id=${params.id}
+  `;
 
-  const row = db
-    .prepare("SELECT * FROM logs WHERE id = ?")
-    .get(params.id) as LogRow;
-  return NextResponse.json(row);
+  const rows = await sql`SELECT * FROM logs WHERE id = ${params.id}` as LogRow[];
+  return NextResponse.json(rows[0]);
 }
 
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const db = getDb();
-  db.prepare("DELETE FROM logs WHERE id = ?").run(params.id);
+  await initDb();
+  await sql`DELETE FROM logs WHERE id = ${params.id}`;
   return NextResponse.json({ ok: true });
 }

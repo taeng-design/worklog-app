@@ -1,8 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   experimental: {
-    serverComponentsExternalPackages: ["better-sqlite3"],
+    serverComponentsExternalPackages: ['@neondatabase/serverless'],
   },
-};
-
-module.exports = nextConfig;
+}
+module.exports = nextConfig

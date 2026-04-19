@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, TodoRow } from "@/lib/db";
+import { sql, initDb, TodoRow } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -7,11 +7,10 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const db = getDb();
+  await initDb();
   const body = await req.json().catch(() => ({}));
-  const existing = db
-    .prepare("SELECT * FROM todos WHERE id = ?")
-    .get(params.id) as TodoRow | undefined;
+  const existing_rows = await sql`SELECT * FROM todos WHERE id = ${params.id}` as TodoRow[];
+  const existing = existing_rows[0];
   if (!existing)
     return NextResponse.json({ error: "not found" }, { status: 404 });
 
@@ -21,20 +20,16 @@ export async function PUT(
   const due_date = body.due_date ?? existing.due_date;
   const project = body.project ?? existing.project;
 
-  db.prepare(
-    "UPDATE todos SET title=?, done=?, due_date=?, project=? WHERE id=?"
-  ).run(title, done, due_date, project, params.id);
-  const row = db
-    .prepare("SELECT * FROM todos WHERE id = ?")
-    .get(params.id) as TodoRow;
-  return NextResponse.json(row);
+  await sql`UPDATE todos SET title=${title}, done=${done}, due_date=${due_date}, project=${project} WHERE id=${params.id}`;
+  const rows = await sql`SELECT * FROM todos WHERE id = ${params.id}` as TodoRow[];
+  return NextResponse.json(rows[0]);
 }
 
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const db = getDb();
-  db.prepare("DELETE FROM todos WHERE id = ?").run(params.id);
+  await initDb();
+  await sql`DELETE FROM todos WHERE id = ${params.id}`;
   return NextResponse.json({ ok: true });
 }

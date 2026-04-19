@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getDb, todayStr, LogRow, TodoRow, RefRow } from "@/lib/db";
+import { sql, initDb, todayStr, LogRow, TodoRow, RefRow } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -18,34 +18,26 @@ function getWeekRange() {
   return { from: fmt(mon), to: fmt(sun) };
 }
 
-export default function Home() {
-  const db = getDb();
+export default async function Home() {
+  await initDb();
   const { from, to } = getWeekRange();
   const today = todayStr();
 
-  const weekLogs = db
-    .prepare(
-      "SELECT * FROM logs WHERE date >= ? AND date <= ? ORDER BY date DESC"
-    )
-    .all(from, to) as LogRow[];
+  const weekLogs = await sql`
+    SELECT * FROM logs WHERE date >= ${from} AND date <= ${to} ORDER BY date DESC
+  ` as LogRow[];
 
-  const totalTodos = (db
-    .prepare("SELECT COUNT(*) as c FROM todos")
-    .get() as { c: number }).c;
-  const doneTodos = (db
-    .prepare("SELECT COUNT(*) as c FROM todos WHERE done = 1")
-    .get() as { c: number }).c;
+  const totalRow = await sql`SELECT COUNT(*) as c FROM todos` as { c: number }[];
+  const doneRow = await sql`SELECT COUNT(*) as c FROM todos WHERE done = 1` as { c: number }[];
+  const totalTodos = Number(totalRow[0]?.c ?? 0);
+  const doneTodos = Number(doneRow[0]?.c ?? 0);
   const openTodos = totalTodos - doneTodos;
 
-  const recentRefs = db
-    .prepare("SELECT * FROM refs ORDER BY id DESC LIMIT 5")
-    .all() as RefRow[];
+  const recentRefs = await sql`SELECT * FROM refs ORDER BY id DESC LIMIT 5` as RefRow[];
 
-  const upcoming = db
-    .prepare(
-      "SELECT * FROM todos WHERE done = 0 AND due_date IS NOT NULL AND due_date >= ? ORDER BY due_date ASC LIMIT 5"
-    )
-    .all(today) as TodoRow[];
+  const upcoming = await sql`
+    SELECT * FROM todos WHERE done = 0 AND due_date IS NOT NULL AND due_date >= ${today} ORDER BY due_date ASC LIMIT 5
+  ` as TodoRow[];
 
   return (
     <div className="space-y-6">

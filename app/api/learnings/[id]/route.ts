@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { sql, initDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +7,7 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const db = getDb();
-  db.prepare("DELETE FROM learnings WHERE id = ?").run(params.id);
+  await initDb();
+  await sql`DELETE FROM learnings WHERE id = ${params.id}`;
   return NextResponse.json({ ok: true });
 }

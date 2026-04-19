@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, LogRow, PresentationRow } from "@/lib/db";
+import { sql, initDb, LogRow, PresentationRow } from "@/lib/db";
 import Anthropic from "@anthropic-ai/sdk";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM presentations ORDER BY id DESC")
-    .all() as PresentationRow[];
+  await initDb();
+  const rows = await sql`SELECT * FROM presentations ORDER BY id DESC` as PresentationRow[];
   return NextResponse.json(rows);
 }
 
 export async function POST(req: NextRequest) {
-  const db = getDb();
+  await initDb();
   const body = await req.json().catch(() => ({}));
   const logIds: number[] = Array.isArray(body.log_ids) ? body.log_ids : [];
   const userTitle: string = body.title || "업무 발표자료";
@@ -25,12 +23,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const placeholders = logIds.map(() => "?").join(",");
-  const logs = db
-    .prepare(
-      `SELECT * FROM logs WHERE id IN (${placeholders}) ORDER BY date ASC`
-    )
-    .all(...logIds) as LogRow[];
+  const logs: LogRow[] = [];
+  for (const id of logIds) {
+    const rows = await sql`SELECT * FROM logs WHERE id = ${id}` as LogRow[];
+    if (rows[0]) logs.push(rows[0]);
+  }
+  logs.sort((a, b) => a.date.localeCompare(b.date));
 
   if (logs.length === 0) {
     return NextResponse.json({ error: "no logs found" }, { status: 404 });
@@ -98,11 +96,10 @@ ${logsText}
   }
 
   const finalTitle = parsed.title || userTitle;
-  const info = db
-    .prepare("INSERT INTO presentations (title, content) VALUES (?, ?)")
-    .run(finalTitle, JSON.stringify(parsed));
-  const row = db
-    .prepare("SELECT * FROM presentations WHERE id = ?")
-    .get(info.lastInsertRowid) as PresentationRow;
-  return NextResponse.json(row, { status: 201 });
+  const inserted = await sql`
+    INSERT INTO presentations (title, content)
+    VALUES (${finalTitle}, ${JSON.stringify(parsed)})
+    RETURNING *
+  ` as PresentationRow[];
+  return NextResponse.json(inserted[0], { status: 201 });
 }
